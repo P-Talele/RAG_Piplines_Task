@@ -1,0 +1,182 @@
+{
+  "info": {
+    "name": "RAG Pipeline",
+    "description": "Production-ready RAG Pipeline — MongoDB + Qdrant + Gemini Embeddings + DeepSeek LLM",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "health"]
+            },
+            "description": "Returns MongoDB and Qdrant connection status."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": \"ok\",\n  \"mongo\": true,\n  \"qdrant\": true,\n  \"timestamp\": \"2025-05-14T10:00:00.000Z\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Ingestion",
+      "item": [
+        {
+          "name": "Ingest All Documents",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ingest",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ingest"]
+            },
+            "description": "Ingests ALL documents from MongoDB into Qdrant using Gemini embeddings (gemini-embedding-exp-03-07, 3072-dim). Uses cursor-based pagination in batches of 100."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"inserted\": 42,\n  \"updated\": 0,\n  \"duration_ms\": 3821\n}"
+            }
+          ]
+        },
+        {
+          "name": "Ingest Since Date (Incremental)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"since\": \"2025-05-01T00:00:00.000Z\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ingest",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ingest"]
+            },
+            "description": "Incremental ingestion — only processes documents created on or after the given ISO 8601 date."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"inserted\": 0,\n  \"updated\": 12,\n  \"duration_ms\": 1204\n}"
+            },
+            {
+              "name": "400 Validation Error",
+              "status": "Bad Request",
+              "code": 400,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": \"Validation failed\",\n  \"details\": {\n    \"since\": [\"since must be a valid ISO 8601 date string\"]\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Queries",
+      "item": [
+        {
+          "name": "Query — Ask a Question",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"What is retrieval-augmented generation?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/query",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "query"]
+            },
+            "description": "RAG query pipeline:\n1. Embeds query using Gemini (gemini-embedding-exp-03-07, 3072-dim)\n2. Searches Qdrant (top 5, score ≥ 0.72)\n3. Generates answer via DeepSeek (deepseek-chat)\n\nReturns answer, source URLs, and number of chunks used."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"answer\": \"Retrieval-Augmented Generation (RAG) is a technique that combines information retrieval with large language models...\",\n  \"sources\": [\n    \"https://example.com/rag-explained\",\n    \"https://example.com/vector-databases\"\n  ],\n  \"chunks_used\": 3\n}"
+            },
+            {
+              "name": "400 Empty Query",
+              "status": "Bad Request",
+              "code": 400,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": \"Validation failed\",\n  \"details\": {\n    \"query\": [\"query must be a non-empty string\"]\n  }\n}"
+            },
+            {
+              "name": "400 Query Too Long",
+              "status": "Bad Request",
+              "code": 400,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"error\": \"Validation failed\",\n  \"details\": {\n    \"query\": [\"query must not exceed 500 characters\"]\n  }\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
